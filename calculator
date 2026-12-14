@@ -1,0 +1,243 @@
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.KeyAdapter;
+import java.awt.event.KeyEvent;
+
+public class Main {
+    private final JTextField display = new JTextField("0");
+    private double firstNumber = 0;
+    private String pendingOperation = null;
+    private boolean startNewNumber = true;
+    private boolean hasError = false;
+
+    public Main() {
+        JFrame frame = new JFrame("Calculator");
+        frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        frame.setSize(360, 500);
+        frame.setLocationRelativeTo(null);
+        frame.setResizable(false);
+
+        JPanel panel = new JPanel(new BorderLayout(8, 8));
+        panel.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+
+        display.setEditable(false);
+        display.setHorizontalAlignment(SwingConstants.RIGHT);
+        display.setFont(new Font("Segoe UI", Font.PLAIN, 32));
+        display.setBackground(Color.WHITE);
+        display.setForeground(Color.DARK_GRAY);
+        display.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(new Color(200, 200, 200)),
+            BorderFactory.createEmptyBorder(12, 10, 12, 10)));
+
+        JPanel buttons = new JPanel(new GridLayout(5, 4, 8, 8));
+        String[] labels = {
+            "C", "+/-", "⌫", "/",
+            "7", "8", "9", "*",
+            "4", "5", "6", "-",
+            "1", "2", "3", "+",
+            "0", ".", "=", " "
+        };
+
+        for (String label : labels) {
+            if (label.equals(" ")) {
+                buttons.add(new JLabel());
+            } else {
+                JButton button = new JButton(label);
+                button.setFont(new Font("Segoe UI", Font.BOLD, 18));
+                button.setFocusPainted(false);
+                button.addActionListener(e -> onButton(label));
+                buttons.add(button);
+            }
+        }
+
+        panel.add(display, BorderLayout.NORTH);
+        panel.add(buttons, BorderLayout.CENTER);
+        frame.setContentPane(panel);
+
+        frame.addKeyListener(new KeyAdapter() {
+            @Override
+            public void keyTyped(KeyEvent event) {
+                char key = event.getKeyChar();
+                if (Character.isDigit(key)) {
+                    onDigit(String.valueOf(key));
+                } else if ("+-*/.".indexOf(key) >= 0) {
+                    onOperatorOrDecimal(String.valueOf(key));
+                } else if (key == '\n' || key == '=') {
+                    calculate();
+                } else if (key == '\b') {
+                    backspace();
+                }
+            }
+        });
+        frame.setFocusable(true);
+        frame.setVisible(true);
+    }
+
+    private void onButton(String label) {
+        if (label.matches("[0-9]")) {
+            onDigit(label);
+        } else if (label.equals(".")) {
+            onOperatorOrDecimal(".");
+        } else if (label.equals("C")) {
+            clear();
+        } else if (label.equals("+/-")) {
+            toggleSign();
+        } else if (label.equals("⌫")) {
+            backspace();
+        } else if (label.equals("=")) {
+            calculate();
+        } else {
+            onOperatorOrDecimal(label);
+        }
+    }
+
+    private void onDigit(String digit) {
+        if (hasError) {
+            clear();
+        }
+        if (startNewNumber) {
+            display.setText(digit);
+            startNewNumber = false;
+        } else if (display.getText().equals("0")) {
+            display.setText(digit);
+        } else {
+            display.setText(display.getText() + digit);
+        }
+    }
+
+    private void onOperatorOrDecimal(String value) {
+        if (hasError) {
+            clear();
+        }
+        if (value.equals(".")) {
+            if (startNewNumber) {
+                display.setText("0.");
+                startNewNumber = false;
+            } else if (!display.getText().contains(".")) {
+                display.setText(display.getText() + ".");
+            }
+            return;
+        }
+        chooseOperation(value);
+    }
+
+    private void chooseOperation(String operation) {
+        try {
+            double currentNumber = Double.parseDouble(display.getText());
+            if (pendingOperation != null && !startNewNumber) {
+                applyPendingOperation(currentNumber);
+            } else {
+                firstNumber = currentNumber;
+            }
+            if (!hasError) {
+                pendingOperation = operation;
+                startNewNumber = true;
+            }
+        } catch (NumberFormatException exception) {
+            showError();
+        }
+    }
+
+    private void calculate() {
+        if (pendingOperation == null || startNewNumber || hasError) {
+            return;
+        }
+        try {
+            applyPendingOperation(Double.parseDouble(display.getText()));
+            pendingOperation = null;
+            startNewNumber = true;
+        } catch (NumberFormatException exception) {
+            showError();
+        }
+    }
+
+    private void applyPendingOperation(double secondNumber) {
+        double result;
+        switch (pendingOperation) {
+            case "+":
+                result = firstNumber + secondNumber;
+                break;
+            case "-":
+                result = firstNumber - secondNumber;
+                break;
+            case "*":
+                result = firstNumber * secondNumber;
+                break;
+            case "/":
+                if (secondNumber == 0) {
+                    showError();
+                    return;
+                }
+                result = firstNumber / secondNumber;
+                break;
+            default:
+                return;
+        }
+        if (!Double.isFinite(result)) {
+            showError();
+        } else {
+            firstNumber = result;
+            display.setText(formatResult(result));
+        }
+    }
+
+    private String formatResult(double value) {
+        if (value == 0) {
+            return "0";
+        }
+        if (value == Math.rint(value)) {
+            return String.format("%.0f", value);
+        }
+        return String.format("%.10g", value);
+    }
+
+    private void toggleSign() {
+        if (hasError) {
+            return;
+        }
+        try {
+            double value = Double.parseDouble(display.getText());
+            if (value != 0) {
+                display.setText(formatResult(-value));
+            }
+        } catch (NumberFormatException exception) {
+            showError();
+        }
+    }
+
+    private void backspace() {
+        if (hasError) {
+            clear();
+            return;
+        }
+        if (startNewNumber) {
+            return;
+        }
+        String text = display.getText();
+        if (text.length() <= 1 || (text.startsWith("-") && text.length() == 2)) {
+            display.setText("0");
+            startNewNumber = true;
+        } else {
+            display.setText(text.substring(0, text.length() - 1));
+        }
+    }
+
+    private void clear() {
+        display.setText("0");
+        firstNumber = 0;
+        pendingOperation = null;
+        startNewNumber = true;
+        hasError = false;
+    }
+
+    private void showError() {
+        display.setText("Error");
+        pendingOperation = null;
+        startNewNumber = true;
+        hasError = true;
+    }
+
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(Main::new);
+    }
+    }
